@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Habit Setup</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 700px; margin:auto; padding:20px; background:#121212; color:#e0e0e0; }
+    h1,h2 { text-align:center; color:#ffffff; }
+    .box { background:#1e1e1e; padding:15px; border-radius:10px; margin-bottom:15px; box-shadow:0 3px 8px rgba(0,0,0,0.5); }
+    input[type=text]{ width:100%; padding:6px; margin-bottom:6px; border-radius:6px; border:1px solid #444; background:#2b2b2b; color:#e0e0e0; box-sizing:border-box;}
+    button{ padding:6px 10px; margin:3px; border:none; border-radius:6px; background:#22a6b3; color:white; cursor:pointer; font-weight:bold; transition:0.2s;}
+    button:hover{ background:#1b7a89; }
+    .habit-row{ display:flex; margin-bottom:6px; gap:4px; }
+    .habit-row button{ flex:none; }
+    .center{text-align:center;}
+  </style>
+</head>
+<body>
+
+<h1>📋 2026 Habit Tracker</h1>
+<div class="box">
+  <h2>Your Habits (Max 15)</h2>
+  <div id="habitInputs"></div>
+  <button onclick="saveHabits()">Save Habits</button>
+  <button onclick="addNewHabit()">+ Add New Habit</button>
+</div>
+
+<div class="box center">
+  <button onclick="goToTracker()">Next ➡️</button>
+</div>
+
+<script>
+const habitLimit = 15;
+let habits = JSON.parse(localStorage.getItem("habits")) || [];
+
+// Initialize habit input fields
+function initHabitInputs(){
+  const container = document.getElementById("habitInputs");
+  container.innerHTML = "";
+  habits.forEach((h,i)=>{
+    const div = document.createElement("div");
+    div.className="habit-row";
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = h;
+    input.id = "habitInput"+i;
+    div.appendChild(input);
+
+    const editBtn = document.createElement("button"); editBtn.innerText="Edit";
+    editBtn.onclick = ()=>editHabit(i);
+    div.appendChild(editBtn);
+
+    const delBtn = document.createElement("button"); delBtn.innerText="Delete";
+    delBtn.onclick = ()=>deleteHabit(i);
+    div.appendChild(delBtn);
+
+    container.appendChild(div);
+  });
+
+  for(let i=habits.length;i<habitLimit;i++){
+    const input = document.createElement("input");
+    input.id="habitInput"+i;
+    input.placeholder = "Habit "+(i+1);
+    container.appendChild(input);
+  }
+}
+
+// Save habits
+function saveHabits(){
+  let newHabits = [];
+  for(let i=0;i<habitLimit;i++){
+    const val = document.getElementById("habitInput"+i)?.value.trim();
+    if(val) newHabits.push(val);
+  }
+  habits = newHabits;
+  localStorage.setItem("habits", JSON.stringify(habits));
+  showToast("Habits saved!");
+  initHabitInputs();
+}
+
+// Add new habit
+function addNewHabit(){
+  if(habits.length >= habitLimit){ showToast("Maximum 15 habits allowed!"); return; }
+  const newHabit = prompt("Enter new habit:");
+  if(newHabit && newHabit.trim() !== ""){
+    habits.push(newHabit.trim());
+    localStorage.setItem("habits", JSON.stringify(habits));
+    initHabitInputs();
+  }
+}
+
+// Edit habit
+function editHabit(index){
+  const newName = prompt("Edit habit:", habits[index]);
+  if(newName && newName.trim()!==""){
+    habits[index]=newName.trim();
+    localStorage.setItem("habits", JSON.stringify(habits));
+    initHabitInputs();
+  }
+}
+
+// Delete habit
+function deleteHabit(index){
+  if(confirm("Delete this habit? Future tracking will stop.")){
+    habits.splice(index,1);
+    localStorage.setItem("habits", JSON.stringify(habits));
+    initHabitInputs();
+  }
+}
+
+// Navigate to tracker page
+function goToTracker(){ window.location.href="tracker.html"; }
+
+// Toast notification
+function showToast(msg){
+  const t=document.createElement("div");
+  t.innerText=msg;
+  t.style.position="fixed";
+  t.style.bottom="20px";
+  t.style.left="50%";
+  t.style.transform="translateX(-50%)";
+  t.style.background="#22a6b3";
+  t.style.color="#fff";
+  t.style.padding="10px 20px";
+  t.style.borderRadius="6px";
+  t.style.boxShadow="0 2px 6px rgba(0,0,0,0.5)";
+  t.style.zIndex=9999;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(),2000);
+}
+
+// Init
+initHabitInputs();
+</script>
+</body>
+</html>

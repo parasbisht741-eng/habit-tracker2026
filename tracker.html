@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Habit Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body{ font-family: system-ui, sans-serif; max-width:800px; margin:auto; padding:20px; background:#121212; color:#e0e0e0;}
+    h1,h2{text-align:center; color:#fff;}
+    .box{ background:#1e1e1e; padding:15px; border-radius:10px; margin-bottom:15px; box-shadow:0 3px 8px rgba(0,0,0,0.5);}
+    table{ width:100%; border-collapse:collapse; overflow-x:auto;}
+    th,td{ border:1px solid #333; padding:6px; text-align:center;}
+    tr.today{ background:#2a3f2a; font-weight:bold;}
+    tr:hover{ background:#333; transition:0.2s;}
+    .center{text-align:center;}
+    input[type=checkbox]{ transform: scale(1.2);}
+    button{ padding:6px 10px; margin:3px; border:none; border-radius:6px; background:#22a6b3; color:white; cursor:pointer; font-weight:bold; transition:0.3s;}
+    button:hover{ background:#1b7a89; transform: scale(1.05);}
+    .progress-bar{
+      height:10px; 
+      border-radius:5px; 
+      background: linear-gradient(90deg, #22a6b3, #6dd5ed);
+      transition: width 0.5s ease;
+    }
+  </style>
+</head>
+<body>
+
+<h1>📊 Habit Tracker</h1>
+
+<div class="box center">
+  <button onclick="goToSetup()">⬅️ Back to Setup</button>
+</div>
+
+<div class="box center">
+  <button onclick="toggleOldDays()" id="toggleButton">Show Older Days</button>
+</div>
+
+<div class="box">
+  <h2>Monthly Tracker</h2>
+  <p class="center" id="monthYear"></p>
+  <div style="overflow-x:auto;">
+    <table id="habitTable">
+      <thead id="tableHead"></thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+  <button onclick="submitToday()">Submit Today</button>
+</div>
+
+<div class="box">
+  <h2>Dashboard</h2>
+  <div class="center">
+    <button onclick="showDailyGraph()">Daily Progress</button>
+    <button onclick="showWeeklyGraph()">Weekly Progress</button>
+  </div>
+  <canvas id="progressChart"></canvas>
+  <p class="center" id="comparison"></p>
+  <p class="center">🔥 Streak: <span id="streak">0</span> days</p>
+</div>
+
+<script>
+const today = new Date();
+const todayKey = today.toDateString();
+const monthYear = today.toLocaleString('default', { month: 'long', year: 'numeric' });
+document.getElementById("monthYear").innerText = monthYear;
+
+let habits = JSON.parse(localStorage.getItem("habits")) || [];
+let records = JSON.parse(localStorage.getItem("records")) || {};
+let streak = Number(localStorage.getItem("streak")) || 0;
+let chartInstance;
+let showAllDays = false; // last 3 days by default
+
+// Reminder (demo)
+setInterval(()=>{
+  const todayPercent = calculatePercent(todayKey);
+  if(todayPercent===0) console.log("Reminder: Fill your habits today!");
+}, 10000);
+
+// Render table
+function renderTable(){
+  const head = document.getElementById("tableHead");
+  head.innerHTML = "";
+  const trHead = document.createElement("tr");
+  const thDate = document.createElement("th"); thDate.innerText="Date"; trHead.appendChild(thDate);
+  habits.forEach(h=>{ const th=document.createElement("th"); th.innerText=h; trHead.appendChild(th); });
+  const thProgress=document.createElement("th"); thProgress.innerText="%"; trHead.appendChild(thProgress);
+  head.appendChild(trHead);
+
+  const body = document.getElementById("tableBody");
+  body.innerHTML = "";
+  const daysInMonth = new Date(today.getFullYear(), today.getMonth()+1,0).getDate();
+  for(let d=1; d<=daysInMonth; d++){
+    const dateObj = new Date(today.getFullYear(), today.getMonth(), d);
+    const dateStr = dateObj.toDateString();
+    const tr = document.createElement("tr");
+
+    if(!showAllDays){
+      const diffDays = Math.floor((today - dateObj)/(1000*60*60*24));
+      if(diffDays > 2) { tr.style.display="none"; }
+    }
+
+    if(dateStr===todayKey) tr.className="today";
+
+    const tdDate = document.createElement("td"); tdDate.innerText=d; tr.appendChild(tdDate);
+
+    habits.forEach((h,i)=>{
+      const td = document.createElement("td");
+      if(dateStr===todayKey){
+        const cb = document.createElement("input");
+        cb.type="checkbox";
+        cb.id="today_habit_"+i;
+        cb.checked = records[todayKey]?.[i] || false;
+        cb.addEventListener("change", ()=>saveTodayRow());
+        td.appendChild(cb);
+      } else {
+        td.innerText = records[dateStr]?.[i] ? "✔️" : "";
+      }
+      tr.appendChild(td);
+    });
+
+    const tdProg=document.createElement("td");
+    const percent=calculatePercent(dateStr);
+    tdProg.innerHTML=`<div class="progress-bar" style="width:${percent}%;"></div> ${percent}%`;
+    tr.appendChild(tdProg);
+
+    body.appendChild(tr);
+  }
+}
+
+// Save today
+function saveTodayRow(){
+  if(!records[todayKey]) records[todayKey] = Array(habits.length).fill(false);
+  for(let i=0;i<habits.length;i++) records[todayKey][i]=document.getElementById("today_habit_"+i).checked;
+  localStorage.setItem("records", JSON.stringify(records));
+  updateDashboard();
+}
+
+// Submit today
+function submitToday(){ saveTodayRow(); alert("Today's habits submitted!"); }
+
+// Calculate percent
+function calculatePercent(dateStr){
+  if(!records[dateStr]) return 0;
+  const total = habits.length; if(total===0) return 0;
+  const completed = records[dateStr].filter(v=>v).length;
+  return Math.round((completed/total)*100);
+}
+
+// Dashboard graphs
+function showDailyGraph(){
+  const labels=Object.keys(records);
+  const data=labels.map(d=>calculatePercent(d));
+  drawChart(labels,data,"Daily % Completion","#22a6b3");
+}
+function showWeeklyGraph(){
+  let weekly={};
+  for(let dateStr in records){
+    const date=new Date(dateStr); const week=getWeekNumber(date);
+    weekly[week] = weekly[week]||{total:0,days:0};
+    weekly[week].total += calculatePercent(dateStr); weekly[week].days++;
+  }
+  const labels=Object.keys(weekly).map(w=>"Week "+w);
+  const data=Object.values(weekly).map(w=>Math.round(w.total/w.days));
+  drawChart(labels,data,"Weekly Average %","#ff6b6b");
+}
+function drawChart(labels,data,label,color="#22a6b3"){
+  if(chartInstance) chartInstance.destroy();
+  const ctx=document.getElementById("progressChart");
+  chartInstance=new Chart(ctx,{
+    type:"line",
+    data:{ labels, datasets:[{label,data,borderColor:color,backgroundColor:color,fill:false,tension:0.3,pointRadius:5, borderWidth:3}] },
+    options:{ scales:{y:{beginAtZero:true,max:100}} }
+  });
+  updateComparison();
+}
+
+// Yesterday vs today & streak
+function updateComparison(){
+  const keys=Object.keys(records);
+  if(keys.length<2){ document.getElementById("comparison").innerText="Complete at least 2 days to compare."; return; }
+  const last=keys[keys.length-2];
+  const todayPercent=calculatePercent(todayKey);
+  const yesterdayPercent=calculatePercent(last);
+  const diff=todayPercent-yesterdayPercent;
+  document.getElementById("comparison").innerText = 
+    `Yesterday: ${yesterdayPercent}% | Today: ${todayPercent}% | Change: ${diff>=0? '+'+diff:diff}%`;
+
+  if(todayPercent>0){ if(diff>=0) streak++; else streak=0; } else { streak=0; }
+  localStorage.setItem("streak",streak);
+  document.getElementById("streak").innerText = streak;
+}
+
+function getWeekNumber(date){ const start=new Date(date.getFullYear(),0,1); const diff=(date-start)/86400000; return Math.ceil((diff + start.getDay()+1)/7); }
+
+// Back to setup
+function goToSetup(){ window.location.href="setup.html"; }
+
+// Show/hide older days
+function toggleOldDays(){
+  showAllDays = !showAllDays;
+  document.getElementById("toggleButton").innerText = showAllDays ? "Hide Older Days" : "Show Older Days";
+  renderTable();
+}
+
+// Init
+renderTable();
+updateDashboard();
+function updateDashboard(){ showDailyGraph(); }
+</script>
+</body>
+</html>
